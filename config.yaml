@@ -16,7 +16,7 @@ interact_stuck_count: 3      # 连续按 F 仍看到提示则判定卡住
 patrol_leg_ms: 4500          # 折返：单程前进时长，调大走更远再掉头
 patrol_step_ms: 220          # 折返：每步按住前进键时长
 patrol_turnaround_pixels: 520  # 折返：掉头鼠标水平位移（不够180可加大）
-patrol_empty_ms: 5500        # 多久没采到/打到就强制掉头，防冲出刷点
+patrol_empty_ms: 8000        # 跟着标记走这么久仍采不到才掉头；折返单程只看 patrol_leg_ms
 
 f_match_threshold: 0.72
 oor_match_threshold: 0.70

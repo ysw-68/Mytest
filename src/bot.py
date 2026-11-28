@@ -154,8 +154,10 @@ class GatherBot:
         if self._leg_started_ts <= 0:
             self._leg_started_ts = now
 
-        # 1) 超出拾取范围 → 靠近
+        # 1) 超出拾取范围 → 靠近（刷新计时，避免靠近后立刻被折返掉头拆掉）
         if cfg.get("enable_approach_on_oor") and result.out_of_range_found:
+            self._mark_harvest_activity()
+            self._leg_started_ts = now
             self._set_state(BotState.APPROACH, result)
             self.on_log(f"检测到超距提示(score={result.oor_score:.2f})，靠近中")
             self.controller.approach(cfg["move_forward_key"], int(cfg.get("approach_ms", 280)))
@@ -165,6 +167,7 @@ class GatherBot:
         # 2) 交互提示 [F]
         if cfg.get("enable_interact") and result.interact_found:
             self._mark_harvest_activity()
+            self._leg_started_ts = now
             stuck_limit = int(cfg.get("interact_stuck_count", 3))
             if self._interact_streak >= stuck_limit and cfg.get("enable_approach_on_oor"):
                 self._set_state(BotState.APPROACH, result)
@@ -191,6 +194,7 @@ class GatherBot:
         # 3) 活怪攻击
         if cfg.get("enable_combat") and result.enemy_found:
             self._mark_harvest_activity()
+            self._leg_started_ts = now
             interval = int(cfg.get("attack_interval_ms", 120)) / 1000.0
             if now - self._last_attack_ts >= interval:
                 self._set_state(BotState.ATTACK, result)
@@ -201,14 +205,18 @@ class GatherBot:
                 self._set_state(BotState.ATTACK, result)
             return
 
-        # 长时间没有采集/战斗目标 → 强制折返，避免一直冲出刷点
         empty_ms = int(cfg.get("patrol_empty_ms", 5500))
-        if cfg.get("enable_patrol") and (now - self._no_harvest_since) * 1000 >= empty_ms:
+        # 跟着白色标记走太久却采不到 → 掉头（不打断正常折返单程）
+        if (
+            cfg.get("enable_patrol")
+            and result.markers
+            and (now - self._no_harvest_since) * 1000 >= empty_ms
+        ):
             self._set_state(BotState.PATROL, result)
-            self._reverse_patrol("区域内暂无目标")
+            self._reverse_patrol("寻标过久无收获")
             return
 
-        # 4) 白色标记寻标（有目标时优先靠近；仍受空闲超时折返约束）
+        # 4) 白色标记寻标
         if cfg.get("enable_seek_markers") and result.markers:
             self._set_state(BotState.SEEK, result)
             h, w = frame.shape[:2]
@@ -219,12 +227,20 @@ class GatherBot:
             self.on_log(f"寻标 -> ({mx},{my})")
             return
 
-        # 5) 折返巡逻：A 区 ↔ B 区来回走
+        # 5) 折返巡逻：单程由 patrol_leg_ms 控制掉头，不受 empty 超时抢断
         if cfg.get("enable_patrol"):
             self._do_patrol_step(result)
             return
 
-        # 6) 原地转身搜索
+        # 6) 未开折返时：长时间无目标则原地大幅转向，避免瞎冲
+        if (now - self._no_harvest_since) * 1000 >= empty_ms:
+            self._set_state(BotState.WANDER, result)
+            self.controller.turnaround(int(cfg.get("patrol_turnaround_pixels", 520)))
+            self._no_harvest_since = now
+            self.on_log("无目标过久，大幅转向")
+            return
+
+        # 7) 原地转身搜索
         if cfg.get("enable_wander"):
             self._set_state(BotState.WANDER, result)
             self.controller.wander_turn(int(cfg.get("wander_turn_pixels", 40)))

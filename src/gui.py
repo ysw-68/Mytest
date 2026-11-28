@@ -89,7 +89,7 @@ class App(ctk.CTk):
         self._add_entry(left, "折返单程(ms)", "patrol_leg_ms")
         self._add_entry(left, "折返每步(ms)", "patrol_step_ms")
         self._add_entry(left, "折返掉头像素", "patrol_turnaround_pixels")
-        self._add_entry(left, "无目标折返(ms)", "patrol_empty_ms")
+        self._add_entry(left, "寻标无收获折返(ms)", "patrol_empty_ms")
         self._add_entry(left, "搜索转向像素", "wander_turn_pixels")
         self._add_entry(left, "寻标转向增益", "seek_turn_gain")
         self._add_entry(left, "F匹配阈值", "f_match_threshold")
