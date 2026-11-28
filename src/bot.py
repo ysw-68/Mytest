@@ -219,18 +219,17 @@ class GatherBot:
             return
 
         empty_ms = int(cfg.get("patrol_empty_ms", 8000))
-        # 跟着白色标记走太久却采不到 → 掉头（不打断正常折返单程）
+        # 跟着白色标记走太久却采不到 → 掉头（不受到位宽限影响；宽限只用于标记消失后的空档）
         if (
             cfg.get("enable_patrol")
             and result.markers
             and (now - self._no_harvest_since) * 1000 >= empty_ms
-            and not self._in_seek_grace(now)
         ):
             self._set_state(BotState.PATROL, result)
             self._reverse_patrol("寻标过久无收获")
             return
 
-        # 4) 白色标记寻标：记录最近寻标时间做到位宽限，不重置整段单程预算
+        # 4) 白色标记寻标：记录最近寻标时间，供标记消失后的到位宽限使用
         if cfg.get("enable_seek_markers") and result.markers:
             self._last_seek_ts = now
             self._set_state(BotState.SEEK, result)
