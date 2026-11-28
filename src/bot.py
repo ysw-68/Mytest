@@ -219,8 +219,12 @@ class GatherBot:
             return
 
         empty_ms = int(cfg.get("patrol_empty_ms", 5000))
-        # 跟着白色标记走太久却采不到 → 掉头（不依赖是否勾选折返；防假标记一直 W）
-        if result.markers and (now - self._no_harvest_since) * 1000 >= empty_ms:
+        # 仅在「启用寻标」时：跟着白标走太久却采不到 → 掉头（关寻标时白点不应打断折返单程）
+        if (
+            cfg.get("enable_seek_markers")
+            and result.markers
+            and (now - self._no_harvest_since) * 1000 >= empty_ms
+        ):
             self._set_state(BotState.PATROL if cfg.get("enable_patrol") else BotState.WANDER, result)
             self._reverse_patrol("寻标过久无收获")
             return
