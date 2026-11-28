@@ -216,8 +216,9 @@ class GatherBot:
             self._reverse_patrol("寻标过久无收获")
             return
 
-        # 4) 白色标记寻标
+        # 4) 白色标记寻标（刷新单程计时：标记消失到出现 F 的空档内不要立刻折返）
         if cfg.get("enable_seek_markers") and result.markers:
+            self._leg_started_ts = now
             self._set_state(BotState.SEEK, result)
             h, w = frame.shape[:2]
             mx, my = result.markers[0]
