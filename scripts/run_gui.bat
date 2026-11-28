@@ -1,23 +1,31 @@
 @echo off
-chcp 65001 >nul
-setlocal
+setlocal EnableExtensions
 cd /d "%~dp0.."
+set "ROOT=%cd%"
 
-if not exist ".venv\Scripts\python.exe" (
-  echo 未检测到虚拟环境，正在先执行安装...
+if not exist "%ROOT%\src\main.py" (
+  echo [ERROR] src\main.py not found in:
+  echo   %ROOT%
+  echo Unzip the full project first.
+  pause
+  exit /b 1
+)
+
+if not exist "%ROOT%\.venv\Scripts\python.exe" (
+  echo venv missing, running setup first...
   call "%~dp0setup_windows.bat"
-  if not exist ".venv\Scripts\python.exe" (
-    echo 安装失败，无法启动。
+  if not exist "%ROOT%\.venv\Scripts\python.exe" (
+    echo [ERROR] Setup failed.
     pause
     exit /b 1
   )
 )
 
-echo 启动识屏挂机助手 GUI ...
-".venv\Scripts\python.exe" -m src.main
+echo Starting GUI from %ROOT% ...
+"%ROOT%\.venv\Scripts\python.exe" -m src.main
 if errorlevel 1 (
   echo.
-  echo 程序异常退出。可查看上方报错信息。
+  echo App exited with error. See messages above.
   pause
 )
 endlocal
