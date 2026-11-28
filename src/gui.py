@@ -102,7 +102,7 @@ class App(ctk.CTk):
         for label, key in [
             ("启用交互(F)", "enable_interact"),
             ("启用打怪", "enable_combat"),
-            ("启用寻白色标记", "enable_seek_markers"),
+            ("启用寻白色标记(易误检)", "enable_seek_markers"),
             ("启用折返巡逻", "enable_patrol"),
             ("启用转身搜索", "enable_wander"),
             ("超距/卡住自动靠近", "enable_approach_on_oor"),

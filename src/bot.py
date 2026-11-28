@@ -218,14 +218,10 @@ class GatherBot:
                 self._set_state(BotState.ATTACK, result)
             return
 
-        empty_ms = int(cfg.get("patrol_empty_ms", 8000))
-        # 跟着白色标记走太久却采不到 → 掉头（不受到位宽限影响；宽限只用于标记消失后的空档）
-        if (
-            cfg.get("enable_patrol")
-            and result.markers
-            and (now - self._no_harvest_since) * 1000 >= empty_ms
-        ):
-            self._set_state(BotState.PATROL, result)
+        empty_ms = int(cfg.get("patrol_empty_ms", 5000))
+        # 跟着白色标记走太久却采不到 → 掉头（不依赖是否勾选折返；防假标记一直 W）
+        if result.markers and (now - self._no_harvest_since) * 1000 >= empty_ms:
+            self._set_state(BotState.PATROL if cfg.get("enable_patrol") else BotState.WANDER, result)
             self._reverse_patrol("寻标过久无收获")
             return
 
@@ -235,10 +231,20 @@ class GatherBot:
             self._set_state(BotState.SEEK, result)
             h, w = frame.shape[:2]
             mx, my = result.markers[0]
-            self.controller.seek_toward(
-                mx, w // 2, float(cfg.get("seek_turn_gain", 0.35)), cfg["move_forward_key"]
-            )
-            self.on_log(f"寻标 -> ({mx},{my})")
+            # 标记已接近准星：只微调转向，少按/不按前进，避免假中心点一直冲
+            dist = ((mx - w / 2) ** 2 + (my - h / 2) ** 2) ** 0.5
+            near = dist < min(w, h) * 0.12
+            if near:
+                dx = int((mx - w / 2) * float(cfg.get("seek_turn_gain", 0.35)))
+                dx = max(-40, min(40, dx))
+                if abs(dx) >= 2:
+                    self.controller.move_mouse_relative(dx, 0)
+                self.on_log(f"寻标近距微调 -> ({mx},{my})")
+            else:
+                self.controller.seek_toward(
+                    mx, w // 2, float(cfg.get("seek_turn_gain", 0.35)), cfg["move_forward_key"]
+                )
+                self.on_log(f"寻标 -> ({mx},{my})")
             return
 
         # 5) 折返巡逻：单程由 patrol_leg_ms 控制掉头，不受 empty 超时抢断

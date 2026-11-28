@@ -198,27 +198,37 @@ class Detector:
         if roi.size == 0:
             return []
         hsv = cv2.cvtColor(roi, cv2.COLOR_BGR2HSV)
-        # 近白高亮小点
-        mask = cv2.inRange(hsv, (0, 0, 200), (180, 60, 255))
+        # 近白高亮小点（菱形标）；阈值略收紧，减少草地反光误检
+        mask = cv2.inRange(hsv, (0, 0, 215), (180, 45, 255))
         kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (3, 3))
         mask = cv2.morphologyEx(mask, cv2.MORPH_OPEN, kernel)
         n, labels, stats, cents = cv2.connectedComponentsWithStats(mask)
         markers: list[tuple[int, int]] = []
         min_a = int(self.cfg["marker_min_area"])
         max_a = int(self.cfg["marker_max_area"])
+        fh, fw = frame.shape[:2]
+        min_dist_ratio = float(self.cfg.get("marker_min_center_dist_ratio", 0.10))
         for i in range(1, n):
             x, y, w, h, area = stats[i]
             if area < min_a or area > max_a:
                 continue
-            if max(w, h) / max(min(w, h), 1) > 3.5:
+            if max(w, h) / max(min(w, h), 1) > 2.8:
+                continue
+            # 菱形标通常接近方形小斑
+            if w < 3 or h < 3 or w > 28 or h > 28:
                 continue
             cx = int(cents[i][0]) + ox
             cy = int(cents[i][1]) + oy
+            # 忽略贴角色中心的高光（会一直“寻标”原地/往前冲）
+            dist = ((cx - fw / 2) ** 2 + (cy - fh / 2) ** 2) ** 0.5
+            if dist < min(fw, fh) * min_dist_ratio:
+                continue
+            # 忽略底部 UI 区
+            if cy > fh * 0.78:
+                continue
             markers.append((cx, cy))
-        # 优先靠近屏幕中心的
-        h, w = frame.shape[:2]
-        markers.sort(key=lambda p: (p[0] - w / 2) ** 2 + (p[1] - h / 2) ** 2)
-        return markers[:8]
+        markers.sort(key=lambda p: (p[0] - fw / 2) ** 2 + (p[1] - fh / 2) ** 2)
+        return markers[:5]
 
     def analyze(self, frame: np.ndarray, annotate: bool = False) -> DetectResult:
         inter_ok, inter_score, inter_box = self.detect_interact(frame)
