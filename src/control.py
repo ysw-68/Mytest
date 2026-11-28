@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import ctypes
+import sys
 import time
 from typing import Any
 
@@ -59,6 +61,40 @@ def _parse_button(name: str):
     return mapping.get(name)
 
 
+def _sendinput_relative_move(dx: int, dy: int) -> bool:
+    """Windows SendInput 相对移动，供游戏读取 raw mouse delta。"""
+    if sys.platform != "win32":
+        return False
+    try:
+        ULONG_PTR = ctypes.WPARAM
+
+        class MOUSEINPUT(ctypes.Structure):
+            _fields_ = (
+                ("dx", ctypes.c_long),
+                ("dy", ctypes.c_long),
+                ("mouseData", ctypes.c_ulong),
+                ("dwFlags", ctypes.c_ulong),
+                ("time", ctypes.c_ulong),
+                ("dwExtraInfo", ULONG_PTR),
+            )
+
+        class INPUT(ctypes.Structure):
+            class _INPUT(ctypes.Union):
+                _fields_ = (("mi", MOUSEINPUT),)
+
+            _anonymous_ = ("_input",)
+            _fields_ = (("type", ctypes.c_ulong), ("_input", _INPUT))
+
+        MOUSEEVENTF_MOVE = 0x0001
+        inp = INPUT()
+        inp.type = 0  # INPUT_MOUSE
+        inp.mi = MOUSEINPUT(int(dx), int(dy), 0, MOUSEEVENTF_MOVE, 0, 0)
+        sent = ctypes.windll.user32.SendInput(1, ctypes.byref(inp), ctypes.sizeof(INPUT))
+        return sent == 1
+    except Exception:
+        return False
+
+
 class InputController:
     """键鼠封装；dry_run=True 时只记录不真正输入（便于 Linux 离线）。"""
 
@@ -103,9 +139,13 @@ class InputController:
         self.mouse.click(btn, 1)
 
     def move_mouse_relative(self, dx: int, dy: int = 0) -> None:
+        """相对移动：Windows 优先 SendInput，避免绝对坐标对游戏镜头无效。"""
         self.last_action = f"mouse_move:{dx},{dy}"
         if self.dry_run:
             return
+        if _sendinput_relative_move(int(dx), int(dy)):
+            return
+        # 非 Windows 或 SendInput 失败时回退
         x, y = self.mouse.position
         self.mouse.position = (x + dx, y + dy)
 

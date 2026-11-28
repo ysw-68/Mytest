@@ -7,6 +7,8 @@ from typing import Any
 import cv2
 import numpy as np
 
+from src.image_io import imread_unicode
+
 
 @dataclass
 class DetectResult:
@@ -92,7 +94,7 @@ class Detector:
         path = self._resolve(rel)
         if not path.exists():
             return None
-        return cv2.imread(str(path), cv2.IMREAD_COLOR)
+        return imread_unicode(path, cv2.IMREAD_COLOR)
 
     def _load_interact_templates(self, primary: str) -> list[np.ndarray]:
         """加载主模板，并附带 templates/interact_prompt*.png 以提高多分辨率命中率。"""
@@ -107,7 +109,7 @@ class Detector:
             if not key or key in seen:
                 continue
             seen.add(key)
-            img = cv2.imread(str(path), cv2.IMREAD_COLOR)
+            img = imread_unicode(path, cv2.IMREAD_COLOR)
             if img is not None:
                 tmpls.append(img)
         return tmpls
@@ -118,7 +120,7 @@ class Detector:
             return []
         tmpls: list[np.ndarray] = []
         for path in sorted(d.glob("*.png")) + sorted(d.glob("*.jpg")):
-            img = cv2.imread(str(path), cv2.IMREAD_COLOR)
+            img = imread_unicode(path, cv2.IMREAD_COLOR)
             if img is not None:
                 tmpls.append(img)
         return tmpls

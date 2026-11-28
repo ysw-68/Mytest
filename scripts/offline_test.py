@@ -11,6 +11,7 @@ import cv2
 
 from src.config import load_config
 from src.detect import Detector
+from src.image_io import imread_unicode
 
 
 def main() -> int:
@@ -27,7 +28,11 @@ def main() -> int:
         if not path.exists():
             print(f"[SKIP] {name}: missing {path}")
             continue
-        img = cv2.imread(str(path))
+        img = imread_unicode(path, cv2.IMREAD_COLOR)
+        if img is None:
+            print(f"[SKIP] {name}: failed to read {path}")
+            ok = False
+            continue
         result = det.analyze(img)
         print(f"=== {name} ({path.name}) {img.shape[1]}x{img.shape[0]} ===")
         print(

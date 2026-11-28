@@ -253,7 +253,29 @@ class App(ctk.CTk):
             "f11": pynput_keyboard.Key.f11,
             "f12": pynput_keyboard.Key.f12,
         }
-        return special.get(name, name if len(name) == 1 else None)
+        if name in special:
+            return special[name]
+        if len(name) == 1:
+            return pynput_keyboard.KeyCode.from_char(name)
+        return None
+
+    @staticmethod
+    def _key_matches(pressed, target) -> bool:
+        if target is None:
+            return False
+        if pressed == target:
+            return True
+        # 字母热键：KeyCode 与 char 兼容比较
+        try:
+            pressed_char = getattr(pressed, "char", None)
+            target_char = getattr(target, "char", None)
+            if pressed_char and target_char and pressed_char.lower() == target_char.lower():
+                return True
+            if isinstance(target, str) and pressed_char and pressed_char.lower() == target.lower():
+                return True
+        except Exception:
+            return False
+        return False
 
     def _start_hotkeys(self) -> None:
         if pynput_keyboard is None:
@@ -274,14 +296,14 @@ class App(ctk.CTk):
         start_key = self._hotkey_for(str(self.cfg.get("start_hotkey", "f8")))
         stop_key = self._hotkey_for(str(self.cfg.get("stop_hotkey", "f9")))
         if start_key is None or stop_key is None:
-            self._append_log("热键无效，请使用 f8/f9 等")
+            self._append_log("热键无效，请使用 f8/f9 或单字母")
             return
 
         def on_press(key):
             try:
-                if key == start_key:
+                if App._key_matches(key, start_key):
                     self.after(0, self.start_bot)
-                elif key == stop_key:
+                elif App._key_matches(key, stop_key):
                     self.after(0, self.stop_bot)
             except Exception:
                 pass
