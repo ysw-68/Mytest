@@ -55,6 +55,7 @@ class GatherBot:
         self._patrol_sign = 1
         self._leg_started_ts = 0.0
         self._no_harvest_since = 0.0
+        self._last_seek_ts = 0.0
 
     @property
     def running(self) -> bool:
@@ -69,6 +70,7 @@ class GatherBot:
         now = time.time()
         self._leg_started_ts = now
         self._no_harvest_since = now
+        self._last_seek_ts = 0.0
         self._thread = threading.Thread(target=self._loop, name="GatherBot", daemon=True)
         self._thread.start()
         self.on_log("助手已启动")
@@ -132,6 +134,12 @@ class GatherBot:
         self._leg_started_ts = time.time()
         self._no_harvest_since = time.time()
 
+    def _in_seek_grace(self, now: float) -> bool:
+        grace_ms = int(self.cfg.get("patrol_arrive_grace_ms", 1800))
+        if self._last_seek_ts <= 0:
+            return False
+        return (now - self._last_seek_ts) * 1000 < grace_ms
+
     def _do_patrol_step(self, result: DetectResult) -> None:
         cfg = self.cfg
         now = time.time()
@@ -139,6 +147,11 @@ class GatherBot:
         step_ms = int(cfg.get("patrol_step_ms", 220))
         if self._leg_started_ts <= 0:
             self._leg_started_ts = now
+        # 刚寻标到位：宽限等待 F 提示，不立刻因单程到期掉头
+        if self._in_seek_grace(now):
+            self._set_state(BotState.PATROL, result)
+            self.controller.approach(cfg["move_forward_key"], min(step_ms, 120))
+            return
         if (now - self._leg_started_ts) * 1000 >= leg_ms:
             self._set_state(BotState.PATROL, result)
             self._reverse_patrol("单程到达")
@@ -205,20 +218,21 @@ class GatherBot:
                 self._set_state(BotState.ATTACK, result)
             return
 
-        empty_ms = int(cfg.get("patrol_empty_ms", 5500))
+        empty_ms = int(cfg.get("patrol_empty_ms", 8000))
         # 跟着白色标记走太久却采不到 → 掉头（不打断正常折返单程）
         if (
             cfg.get("enable_patrol")
             and result.markers
             and (now - self._no_harvest_since) * 1000 >= empty_ms
+            and not self._in_seek_grace(now)
         ):
             self._set_state(BotState.PATROL, result)
             self._reverse_patrol("寻标过久无收获")
             return
 
-        # 4) 白色标记寻标（刷新单程计时：标记消失到出现 F 的空档内不要立刻折返）
+        # 4) 白色标记寻标：记录最近寻标时间做到位宽限，不重置整段单程预算
         if cfg.get("enable_seek_markers") and result.markers:
-            self._leg_started_ts = now
+            self._last_seek_ts = now
             self._set_state(BotState.SEEK, result)
             h, w = frame.shape[:2]
             mx, my = result.markers[0]

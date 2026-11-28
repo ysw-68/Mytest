@@ -17,6 +17,7 @@ patrol_leg_ms: 4500          # 折返：单程前进时长，调大走更远再�
 patrol_step_ms: 220          # 折返：每步按住前进键时长
 patrol_turnaround_pixels: 520  # 折返：掉头鼠标水平位移（不够180可加大）
 patrol_empty_ms: 8000        # 跟着标记走这么久仍采不到才掉头；折返单程只看 patrol_leg_ms
+patrol_arrive_grace_ms: 1800 # 寻标到位后等待 F 的宽限，避免立刻折返
 
 f_match_threshold: 0.72
 oor_match_threshold: 0.70

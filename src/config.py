@@ -23,6 +23,7 @@ DEFAULTS: dict[str, Any] = {
     "patrol_step_ms": 220,
     "patrol_turnaround_pixels": 520,
     "patrol_empty_ms": 8000,
+    "patrol_arrive_grace_ms": 1800,
     "f_match_threshold": 0.72,
     "oor_match_threshold": 0.70,
     "enemy_red_ratio_min": 0.0010,
