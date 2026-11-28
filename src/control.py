@@ -62,19 +62,22 @@ def _parse_button(name: str):
 
 
 def _sendinput_relative_move(dx: int, dy: int) -> bool:
-    """Windows SendInput 相对移动，供游戏读取 raw mouse delta。"""
+    """Windows 相对鼠标移动，供游戏读取 raw mouse delta（非绝对光标瞬移）。"""
     if sys.platform != "win32":
         return False
     try:
-        ULONG_PTR = ctypes.WPARAM
+        from ctypes import wintypes
+
+        # ULONG_PTR 在 wintypes 中对应 WPARAM
+        ULONG_PTR = wintypes.WPARAM
 
         class MOUSEINPUT(ctypes.Structure):
             _fields_ = (
-                ("dx", ctypes.c_long),
-                ("dy", ctypes.c_long),
-                ("mouseData", ctypes.c_ulong),
-                ("dwFlags", ctypes.c_ulong),
-                ("time", ctypes.c_ulong),
+                ("dx", wintypes.LONG),
+                ("dy", wintypes.LONG),
+                ("mouseData", wintypes.DWORD),
+                ("dwFlags", wintypes.DWORD),
+                ("time", wintypes.DWORD),
                 ("dwExtraInfo", ULONG_PTR),
             )
 
@@ -83,14 +86,18 @@ def _sendinput_relative_move(dx: int, dy: int) -> bool:
                 _fields_ = (("mi", MOUSEINPUT),)
 
             _anonymous_ = ("_input",)
-            _fields_ = (("type", ctypes.c_ulong), ("_input", _INPUT))
+            _fields_ = (("type", wintypes.DWORD), ("_input", _INPUT))
 
         MOUSEEVENTF_MOVE = 0x0001
         inp = INPUT()
         inp.type = 0  # INPUT_MOUSE
-        inp.mi = MOUSEINPUT(int(dx), int(dy), 0, MOUSEEVENTF_MOVE, 0, 0)
+        inp.mi = MOUSEINPUT(int(dx), int(dy), 0, MOUSEEVENTF_MOVE, 0, ULONG_PTR(0))
         sent = ctypes.windll.user32.SendInput(1, ctypes.byref(inp), ctypes.sizeof(INPUT))
-        return sent == 1
+        if sent == 1:
+            return True
+        # SendInput 失败时回退 mouse_event（相对移动）
+        ctypes.windll.user32.mouse_event(MOUSEEVENTF_MOVE, int(dx), int(dy), 0, 0)
+        return True
     except Exception:
         return False
 
