@@ -86,6 +86,10 @@ class App(ctk.CTk):
         self._add_entry(left, "扫描间隔(ms)", "scan_interval_ms")
         self._add_entry(left, "靠近时长(ms)", "approach_ms")
         self._add_entry(left, "卡住重试次数", "interact_stuck_count")
+        self._add_entry(left, "折返单程(ms)", "patrol_leg_ms")
+        self._add_entry(left, "折返每步(ms)", "patrol_step_ms")
+        self._add_entry(left, "折返掉头像素", "patrol_turnaround_pixels")
+        self._add_entry(left, "无目标折返(ms)", "patrol_empty_ms")
         self._add_entry(left, "搜索转向像素", "wander_turn_pixels")
         self._add_entry(left, "寻标转向增益", "seek_turn_gain")
         self._add_entry(left, "F匹配阈值", "f_match_threshold")
@@ -98,6 +102,7 @@ class App(ctk.CTk):
             ("启用交互(F)", "enable_interact"),
             ("启用打怪", "enable_combat"),
             ("启用寻白色标记", "enable_seek_markers"),
+            ("启用折返巡逻", "enable_patrol"),
             ("启用转身搜索", "enable_wander"),
             ("超距/卡住自动靠近", "enable_approach_on_oor"),
             ("预览识屏画面", "enable_preview"),
@@ -154,6 +159,10 @@ class App(ctk.CTk):
             "scan_interval_ms",
             "approach_ms",
             "interact_stuck_count",
+            "patrol_leg_ms",
+            "patrol_step_ms",
+            "patrol_turnaround_pixels",
+            "patrol_empty_ms",
             "wander_turn_pixels",
             "marker_min_area",
             "marker_max_area",

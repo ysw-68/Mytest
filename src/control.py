@@ -162,6 +162,19 @@ class InputController:
     def wander_turn(self, pixels: int) -> None:
         self.move_mouse_relative(int(pixels), 0)
 
+    def turnaround(self, pixels: int, chunks: int = 4) -> None:
+        """分多次相对转动，近似掉头 180°。"""
+        total = int(pixels)
+        n = max(1, int(chunks))
+        step = total // n
+        rem = total - step * n
+        for _ in range(n):
+            if step:
+                self.move_mouse_relative(step, 0)
+                time.sleep(0.02)
+        if rem:
+            self.move_mouse_relative(rem, 0)
+
     def seek_toward(self, marker_x: int, screen_cx: int, gain: float, forward_key: str) -> None:
         dx = int((marker_x - screen_cx) * gain)
         # 限制单次转向幅度

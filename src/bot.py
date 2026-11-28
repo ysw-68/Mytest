@@ -19,6 +19,7 @@ class BotState(str, Enum):
     APPROACH = "靠近中"
     SEEK = "寻标"
     WANDER = "搜索"
+    PATROL = "折返巡逻"
 
 
 LogFn = Callable[[str], None]
@@ -50,6 +51,10 @@ class GatherBot:
         self._last_interact_ts = 0.0
         self._last_attack_ts = 0.0
         self._screen: ScreenCapture | None = None
+        # 折返巡逻：单向走一段 → 掉头 → 走回，避免采空后一直冲出区域
+        self._patrol_sign = 1
+        self._leg_started_ts = 0.0
+        self._no_harvest_since = 0.0
 
     @property
     def running(self) -> bool:
@@ -60,6 +65,10 @@ class GatherBot:
             return
         self._stop.clear()
         self._interact_streak = 0
+        self._patrol_sign = 1
+        now = time.time()
+        self._leg_started_ts = now
+        self._no_harvest_since = now
         self._thread = threading.Thread(target=self._loop, name="GatherBot", daemon=True)
         self._thread.start()
         self.on_log("助手已启动")
@@ -112,9 +121,38 @@ class GatherBot:
             self._screen.close()
             self._screen = None
 
+    def _mark_harvest_activity(self) -> None:
+        self._no_harvest_since = time.time()
+
+    def _reverse_patrol(self, reason: str) -> None:
+        pixels = int(self.cfg.get("patrol_turnaround_pixels", 520)) * self._patrol_sign
+        self.on_log(f"折返掉头 ({reason})")
+        self.controller.turnaround(pixels)
+        self._patrol_sign *= -1
+        self._leg_started_ts = time.time()
+        self._no_harvest_since = time.time()
+
+    def _do_patrol_step(self, result: DetectResult) -> None:
+        cfg = self.cfg
+        now = time.time()
+        leg_ms = int(cfg.get("patrol_leg_ms", 4500))
+        step_ms = int(cfg.get("patrol_step_ms", 220))
+        if self._leg_started_ts <= 0:
+            self._leg_started_ts = now
+        if (now - self._leg_started_ts) * 1000 >= leg_ms:
+            self._set_state(BotState.PATROL, result)
+            self._reverse_patrol("单程到达")
+            return
+        self._set_state(BotState.PATROL, result)
+        self.controller.approach(cfg["move_forward_key"], step_ms)
+
     def _step(self, frame: np.ndarray, result: DetectResult) -> None:
         cfg = self.cfg
         now = time.time()
+        if self._no_harvest_since <= 0:
+            self._no_harvest_since = now
+        if self._leg_started_ts <= 0:
+            self._leg_started_ts = now
 
         # 1) 超出拾取范围 → 靠近
         if cfg.get("enable_approach_on_oor") and result.out_of_range_found:
@@ -126,6 +164,7 @@ class GatherBot:
 
         # 2) 交互提示 [F]
         if cfg.get("enable_interact") and result.interact_found:
+            self._mark_harvest_activity()
             stuck_limit = int(cfg.get("interact_stuck_count", 3))
             if self._interact_streak >= stuck_limit and cfg.get("enable_approach_on_oor"):
                 self._set_state(BotState.APPROACH, result)
@@ -151,6 +190,7 @@ class GatherBot:
 
         # 3) 活怪攻击
         if cfg.get("enable_combat") and result.enemy_found:
+            self._mark_harvest_activity()
             interval = int(cfg.get("attack_interval_ms", 120)) / 1000.0
             if now - self._last_attack_ts >= interval:
                 self._set_state(BotState.ATTACK, result)
@@ -161,7 +201,14 @@ class GatherBot:
                 self._set_state(BotState.ATTACK, result)
             return
 
-        # 4) 白色标记寻标
+        # 长时间没有采集/战斗目标 → 强制折返，避免一直冲出刷点
+        empty_ms = int(cfg.get("patrol_empty_ms", 5500))
+        if cfg.get("enable_patrol") and (now - self._no_harvest_since) * 1000 >= empty_ms:
+            self._set_state(BotState.PATROL, result)
+            self._reverse_patrol("区域内暂无目标")
+            return
+
+        # 4) 白色标记寻标（有目标时优先靠近；仍受空闲超时折返约束）
         if cfg.get("enable_seek_markers") and result.markers:
             self._set_state(BotState.SEEK, result)
             h, w = frame.shape[:2]
@@ -172,7 +219,12 @@ class GatherBot:
             self.on_log(f"寻标 -> ({mx},{my})")
             return
 
-        # 5) 转身搜索
+        # 5) 折返巡逻：A 区 ↔ B 区来回走
+        if cfg.get("enable_patrol"):
+            self._do_patrol_step(result)
+            return
+
+        # 6) 原地转身搜索
         if cfg.get("enable_wander"):
             self._set_state(BotState.WANDER, result)
             self.controller.wander_turn(int(cfg.get("wander_turn_pixels", 40)))
